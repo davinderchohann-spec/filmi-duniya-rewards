@@ -1,10 +1,13 @@
+
 package com.filmiduniya.rewards
 
 import android.app.Activity
 import android.os.Bundle
 import android.graphics.Color
-import android.view.View
+import android.view.Gravity
+import android.view.ViewGroup
 import android.widget.*
+import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.PhoneAuthOptions
@@ -14,90 +17,115 @@ import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
 
-    private lateinit var auth: FirebaseAuth
+    private var auth: FirebaseAuth? = null
     private lateinit var layout: LinearLayout
     private lateinit var phoneInput: EditText
     private lateinit var otpInput: EditText
     private lateinit var message: TextView
-
+    private lateinit var sendButton: Button
     private var verificationId: String? = null
-    private var resendToken: PhoneAuthProvider.ForceResendingToken? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        auth = FirebaseAuth.getInstance()
+        try {
+            FirebaseApp.initializeApp(this)
+            auth = FirebaseAuth.getInstance()
 
-        if (auth.currentUser != null) {
-            showHome()
-        } else {
-            showLogin()
+            if (auth?.currentUser != null) {
+                showHome()
+            } else {
+                showLogin()
+            }
+        } catch (e: Exception) {
+            showError("Firebase initialization failed: ${e.message}")
         }
     }
 
     private fun setupLayout(title: String) {
-        layout = LinearLayout(this)
-        layout.orientation = LinearLayout.VERTICAL
-        layout.setPadding(35, 45, 35, 35)
-        layout.setBackgroundColor(Color.rgb(18, 19, 31))
+        layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(35, 45, 35, 35)
+            setBackgroundColor(Color.rgb(18, 19, 31))
+        }
 
-        val heading = TextView(this)
-        heading.text = title
-        heading.textSize = 27f
-        heading.setTextColor(Color.rgb(255, 190, 60))
-        heading.setPadding(0, 20, 0, 30)
+        val heading = TextView(this).apply {
+            text = title
+            textSize = 27f
+            setTextColor(Color.rgb(255, 190, 60))
+            setPadding(0, 20, 0, 30)
+        }
+
         layout.addView(heading)
-
         setContentView(layout)
+    }
+
+    private fun showError(error: String) {
+        setupLayout("FILMI DUNIYA REWARDS")
+        val text = TextView(this).apply {
+            this.text = error
+            textSize = 16f
+            setTextColor(Color.YELLOW)
+        }
+        layout.addView(text)
     }
 
     private fun showLogin() {
         setupLayout("FILMI DUNIYA REWARDS")
 
-        val subtitle = TextView(this)
-        subtitle.text = "Login with your mobile number"
-        subtitle.textSize = 18f
-        subtitle.setTextColor(Color.WHITE)
+        val subtitle = TextView(this).apply {
+            text = "Login with your mobile number"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+        }
         layout.addView(subtitle)
 
-        phoneInput = EditText(this)
-        phoneInput.hint = "Mobile number with country code"
-        phoneInput.setTextColor(Color.WHITE)
-        phoneInput.setHintTextColor(Color.LTGRAY)
-        phoneInput.inputType = 3
-        phoneInput.setSingleLine(true)
-        phoneInput.setPadding(15, 20, 15, 20)
+        phoneInput = EditText(this).apply {
+            hint = "Enter 10 digit mobile number"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.LTGRAY)
+            inputType = 3
+            setSingleLine(true)
+            setPadding(15, 20, 15, 20)
+            maxLength = 10
+        }
         layout.addView(phoneInput)
 
-        val sendButton = Button(this)
-        sendButton.text = "SEND OTP"
+        sendButton = Button(this).apply {
+            text = "SEND OTP"
+        }
         layout.addView(sendButton)
 
-        otpInput = EditText(this)
-        otpInput.hint = "Enter 6 digit OTP"
-        otpInput.setTextColor(Color.WHITE)
-        otpInput.setHintTextColor(Color.LTGRAY)
-        otpInput.inputType = 2
-        otpInput.setSingleLine(true)
-        otpInput.setPadding(15, 20, 15, 20)
+        otpInput = EditText(this).apply {
+            hint = "Enter 6 digit OTP"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.LTGRAY)
+            inputType = 2
+            setSingleLine(true)
+            setPadding(15, 20, 15, 20)
+            maxLength = 6
+        }
         layout.addView(otpInput)
 
-        val verifyButton = Button(this)
-        verifyButton.text = "VERIFY OTP"
+        val verifyButton = Button(this).apply {
+            text = "VERIFY OTP"
+        }
         layout.addView(verifyButton)
 
-        message = TextView(this)
-        message.setTextColor(Color.YELLOW)
-        message.textSize = 15f
+        message = TextView(this).apply {
+            setTextColor(Color.YELLOW)
+            textSize = 15f
+            setPadding(0, 15, 0, 0)
+        }
         layout.addView(message)
 
         sendButton.setOnClickListener {
-            val phone = phoneInput.text.toString().trim()
+            val digits = phoneInput.text.toString().trim()
 
-            if (!phone.matches(Regex("^\\+[1-9][0-9]{7,14}$"))) {
-                message.text = "Enter number with country code, e.g. +919876543210"
+            if (!digits.matches(Regex("^[0-9]{10}$"))) {
+                message.text = "Please enter a valid 10 digit mobile number."
             } else {
-                sendOtp(phone)
+                sendOtp("+91$digits")
             }
         }
 
@@ -105,92 +133,127 @@ class MainActivity : Activity() {
             val code = otpInput.text.toString().trim()
             val id = verificationId
 
-            if (id == null || code.length != 6) {
-                message.text = "Enter the 6 digit OTP received on your phone"
+            if (id == null || !code.matches(Regex("^[0-9]{6}$"))) {
+                message.text = "Enter the 6 digit OTP first."
             } else {
-                val credential =
-                    PhoneAuthProvider.getCredential(id, code)
-                signIn(credential)
+                try {
+                    val credential =
+                        PhoneAuthProvider.getCredential(id, code)
+                    signIn(credential)
+                } catch (e: Exception) {
+                    message.text = "Verification error: ${e.message}"
+                }
             }
         }
     }
 
     private fun sendOtp(phone: String) {
-        message.text = "Sending OTP..."
+        val firebaseAuth = auth
 
-        val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
-
-            override fun onVerificationCompleted(
-                credential: PhoneAuthCredential
-            ) {
-                signIn(credential)
-            }
-
-            override fun onVerificationFailed(e: FirebaseException) {
-                message.text = "OTP error: ${e.localizedMessage}"
-            }
-
-            override fun onCodeSent(
-                id: String,
-                token: PhoneAuthProvider.ForceResendingToken
-            ) {
-                verificationId = id
-                resendToken = token
-                message.text = "OTP sent. Please check your phone."
-            }
+        if (firebaseAuth == null) {
+            message.text = "Firebase is not initialized."
+            return
         }
 
-        val options = PhoneAuthOptions.newBuilder(auth)
-            .setPhoneNumber(phone)
-            .setTimeout(60L, TimeUnit.SECONDS)
-            .setActivity(this)
-            .setCallbacks(callbacks)
-            .build()
+        sendButton.isEnabled = false
+        message.text = "Sending OTP..."
 
-        PhoneAuthProvider.verifyPhoneNumber(options)
+        try {
+            val callbacks =
+                object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
+
+                    override fun onVerificationCompleted(
+                        credential: PhoneAuthCredential
+                    ) {
+                        signIn(credential)
+                    }
+
+                    override fun onVerificationFailed(
+                        e: FirebaseException
+                    ) {
+                        runOnUiThread {
+                            sendButton.isEnabled = true
+                            message.text =
+                                "OTP Error: ${e.localizedMessage}"
+                        }
+                    }
+
+                    override fun onCodeSent(
+                        id: String,
+                        token: PhoneAuthProvider.ForceResendingToken
+                    ) {
+                        runOnUiThread {
+                            verificationId = id
+                            sendButton.isEnabled = true
+                            message.text =
+                                "OTP sent successfully. Check your SMS."
+                        }
+                    }
+                }
+
+            val options = PhoneAuthOptions.newBuilder(firebaseAuth)
+                .setPhoneNumber(phone)
+                .setTimeout(60L, TimeUnit.SECONDS)
+                .setActivity(this)
+                .setCallbacks(callbacks)
+                .build()
+
+            PhoneAuthProvider.verifyPhoneNumber(options)
+
+        } catch (e: Exception) {
+            sendButton.isEnabled = true
+            message.text = "Could not send OTP: ${e.localizedMessage}"
+        }
     }
 
     private fun signIn(credential: PhoneAuthCredential) {
-        message.text = "Verifying..."
+        try {
+            val firebaseAuth = auth ?: return
 
-        auth.signInWithCredential(credential)
-            .addOnCompleteListener(this) { task ->
-                if (task.isSuccessful) {
-                    showHome()
-                } else {
-                    message.text =
-                        "Login failed: ${task.exception?.localizedMessage}"
+            message.text = "Verifying OTP..."
+
+            firebaseAuth.signInWithCredential(credential)
+                .addOnCompleteListener(this) { task ->
+                    if (task.isSuccessful) {
+                        showHome()
+                    } else {
+                        message.text =
+                            "Login failed: ${task.exception?.localizedMessage}"
+                    }
                 }
-            }
+        } catch (e: Exception) {
+            message.text = "Login error: ${e.localizedMessage}"
+        }
     }
 
     private fun showHome() {
         setupLayout("WELCOME TO FILMI DUNIYA")
 
-        val user = TextView(this)
-        user.text = "Mobile login successful!"
-        user.textSize = 20f
-        user.setTextColor(Color.WHITE)
+        val user = TextView(this).apply {
+            text = "Mobile login successful!"
+            textSize = 20f
+            setTextColor(Color.WHITE)
+        }
         layout.addView(user)
 
-        val categories = listOf(
-            "🎬 Bollywood Quiz",
-            "🌎 Hollywood Quiz",
-            "⭐ South Indian Quiz"
-        )
-
-        categories.forEach { category ->
+        listOf(
+            "Bollywood Quiz",
+            "Hollywood Quiz",
+            "South Indian Quiz"
+        ).forEach {
             val button = Button(this)
-            button.text = category
+            button.text = it
             layout.addView(button)
         }
 
-        val logout = Button(this)
-        logout.text = "LOGOUT"
+        val logout = Button(this).apply {
+            text = "LOGOUT"
+        }
         layout.addView(logout)
 
         logout.setOnClickListener {
-            auth.signOut()
+            auth?.signOut()
+            verificationId = null
             showLogin()
         }
     }
