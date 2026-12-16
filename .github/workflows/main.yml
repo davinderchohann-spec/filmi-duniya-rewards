@@ -9,6 +9,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
 
@@ -21,18 +22,20 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Create debug keystore
+      - name: Restore permanent debug keystore
         run: |
           mkdir -p ~/.android
-          keytool -genkeypair -v \
-            -keystore ~/.android/debug.keystore \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -dname "CN=Android Debug,O=Android,C=US" \
-            -keyalg RSA -keysize 2048 -validity 10000
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore ~/.android/debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US" \
+              -keyalg RSA -keysize 2048 -validity 10000
+          fi
 
-      - name: Get SHA1
+      - name: Get SHA fingerprints
         run: |
           keytool -list -v \
             -keystore ~/.android/debug.keystore \
@@ -41,6 +44,12 @@ jobs:
 
       - name: Build APK
         run: gradle :app:assembleDebug
+
+      - name: Upload permanent keystore
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-keystore-backup
+          path: ~/.android/debug.keystore
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
