@@ -3,6 +3,9 @@ name: Build APK and Get SHA1
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 jobs:
   build:
@@ -20,8 +23,17 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
       - name: Get SHA1 Fingerprint
-        run: |
-          gradle :app:signingReport
+        run: gradle :app:signingReport
 
+      - name: Build APK
+        run: gradle :app:assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Filmi-Duniya-Rewards-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
