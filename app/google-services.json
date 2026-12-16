@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "653385186385",
+    "project_id": "filmi-duniya-rewards",
+    "storage_bucket": "filmi-duniya-rewards.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:653385186385:android:8ad28145d3d3658f7a0c70",
+        "android_client_info": {
+          "package_name": "com.filmiduniya.rewards"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC34l19adps4NHXq3nS42p_bfUES7OANx0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
