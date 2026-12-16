@@ -2,108 +2,196 @@ package com.filmiduniya.rewards
 
 import android.app.Activity
 import android.os.Bundle
-import android.content.Context
 import android.graphics.Color
-import android.graphics.Typeface
-import android.view.Gravity
 import android.view.View
 import android.widget.*
+import com.google.firebase.FirebaseException
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.PhoneAuthOptions
+import com.google.firebase.auth.PhoneAuthProvider
+import com.google.firebase.auth.PhoneAuthCredential
+import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
-    private var coins = 0
-    private lateinit var root: LinearLayout
-    private lateinit var wallet: TextView
-    private var category = "Bollywood"
-    private var questionIndex = 0
-    private var score = 0
 
-    data class Q(val category: String, val question: String, val options: List<String>, val answer: Int)
-    private val questions = listOf(
-        Q("Bollywood"," फिल्म 'शोले' में जय का किरदार किसने निभाया?", listOf("अमिताभ बच्चन","धर्मेंद्र","संजीव कुमार","अमजद खान"),0),
-        Q("Bollywood","'3 Idiots' में रैंचो का असली नाम क्या था?", listOf("राजू","फुंसुख वांगड़ू","फरहान","चतुर"),1),
-        Q("Hollywood","Iron Man का असली नाम क्या है?", listOf("Steve Rogers","Tony Stark","Bruce Wayne","Thor"),1),
-        Q("Hollywood","Harry Potter किस स्कूल में पढ़ता है?", listOf("Hogwarts","Nevermore","Xavier","Oxford"),0),
-        Q("South Indian","'Baahubali' फिल्म के निर्देशक कौन हैं?", listOf("लोकेश कनगराज","एस.एस. राजामौली","प्रशांत नील","शंकर"),1),
-        Q("South Indian","'पुष्पा' में मुख्य किरदार किस अभिनेता ने निभाया?", listOf("राम चरण","यश","अल्लू अर्जुन","प्रभास"),2)
-    )
+    private lateinit var auth: FirebaseAuth
+    private lateinit var layout: LinearLayout
+    private lateinit var phoneInput: EditText
+    private lateinit var otpInput: EditText
+    private lateinit var message: TextView
+
+    private var verificationId: String? = null
+    private var resendToken: PhoneAuthProvider.ForceResendingToken? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        coins = getPreferences(Context.MODE_PRIVATE).getInt("coins", 0)
-        showHome()
-    }
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-    private fun text(value: String, size: Float, color: Int = Color.WHITE, bold: Boolean = false): TextView {
-        return TextView(this).apply {
-            this.text = value; textSize = size; setTextColor(color)
-            if (bold) setTypeface(null, Typeface.BOLD)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+        auth = FirebaseAuth.getInstance()
+
+        if (auth.currentUser != null) {
+            showHome()
+        } else {
+            showLogin()
         }
     }
-    private fun button(label: String, action: () -> Unit): Button =
-        Button(this).apply { text = label; setOnClickListener { action() } }
 
-    private fun frame(title: String) {
-        root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(22), dp(18), dp(18))
-            setBackgroundColor(Color.rgb(16,19,31))
-        }
-        val scroll = ScrollView(this).apply { addView(root) }
-        setContentView(scroll)
-        root.addView(text("🎬 FILMI DUNIYA REWARDS", 22f, Color.rgb(245,185,66), true))
-        root.addView(text(title, 24f, Color.WHITE, true))
-        wallet = text("🪙 Coins: $coins", 17f, Color.rgb(245,185,66), true)
-        root.addView(wallet)
-        root.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(8)) })
+    private fun setupLayout(title: String) {
+        layout = LinearLayout(this)
+        layout.orientation = LinearLayout.VERTICAL
+        layout.setPadding(35, 45, 35, 35)
+        layout.setBackgroundColor(Color.rgb(18, 19, 31))
+
+        val heading = TextView(this)
+        heading.text = title
+        heading.textSize = 27f
+        heading.setTextColor(Color.rgb(255, 190, 60))
+        heading.setPadding(0, 20, 0, 30)
+        layout.addView(heading)
+
+        setContentView(layout)
     }
 
-    private fun saveCoins() {
-        getPreferences(Context.MODE_PRIVATE).edit().putInt("coins", coins).apply()
-        if (::wallet.isInitialized) wallet.text = "🪙 Coins: $coins"
+    private fun showLogin() {
+        setupLayout("FILMI DUNIYA REWARDS")
+
+        val subtitle = TextView(this)
+        subtitle.text = "Login with your mobile number"
+        subtitle.textSize = 18f
+        subtitle.setTextColor(Color.WHITE)
+        layout.addView(subtitle)
+
+        phoneInput = EditText(this)
+        phoneInput.hint = "Mobile number with country code"
+        phoneInput.setTextColor(Color.WHITE)
+        phoneInput.setHintTextColor(Color.LTGRAY)
+        phoneInput.inputType = 3
+        phoneInput.setSingleLine(true)
+        phoneInput.setPadding(15, 20, 15, 20)
+        layout.addView(phoneInput)
+
+        val sendButton = Button(this)
+        sendButton.text = "SEND OTP"
+        layout.addView(sendButton)
+
+        otpInput = EditText(this)
+        otpInput.hint = "Enter 6 digit OTP"
+        otpInput.setTextColor(Color.WHITE)
+        otpInput.setHintTextColor(Color.LTGRAY)
+        otpInput.inputType = 2
+        otpInput.setSingleLine(true)
+        otpInput.setPadding(15, 20, 15, 20)
+        layout.addView(otpInput)
+
+        val verifyButton = Button(this)
+        verifyButton.text = "VERIFY OTP"
+        layout.addView(verifyButton)
+
+        message = TextView(this)
+        message.setTextColor(Color.YELLOW)
+        message.textSize = 15f
+        layout.addView(message)
+
+        sendButton.setOnClickListener {
+            val phone = phoneInput.text.toString().trim()
+
+            if (!phone.matches(Regex("^\\+[1-9][0-9]{7,14}$"))) {
+                message.text = "Enter number with country code, e.g. +919876543210"
+            } else {
+                sendOtp(phone)
+            }
+        }
+
+        verifyButton.setOnClickListener {
+            val code = otpInput.text.toString().trim()
+            val id = verificationId
+
+            if (id == null || code.length != 6) {
+                message.text = "Enter the 6 digit OTP received on your phone"
+            } else {
+                val credential =
+                    PhoneAuthProvider.getCredential(id, code)
+                signIn(credential)
+            }
+        }
+    }
+
+    private fun sendOtp(phone: String) {
+        message.text = "Sending OTP..."
+
+        val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
+
+            override fun onVerificationCompleted(
+                credential: PhoneAuthCredential
+            ) {
+                signIn(credential)
+            }
+
+            override fun onVerificationFailed(e: FirebaseException) {
+                message.text = "OTP error: ${e.localizedMessage}"
+            }
+
+            override fun onCodeSent(
+                id: String,
+                token: PhoneAuthProvider.ForceResendingToken
+            ) {
+                verificationId = id
+                resendToken = token
+                message.text = "OTP sent. Please check your phone."
+            }
+        }
+
+        val options = PhoneAuthOptions.newBuilder(auth)
+            .setPhoneNumber(phone)
+            .setTimeout(60L, TimeUnit.SECONDS)
+            .setActivity(this)
+            .setCallbacks(callbacks)
+            .build()
+
+        PhoneAuthProvider.verifyPhoneNumber(options)
+    }
+
+    private fun signIn(credential: PhoneAuthCredential) {
+        message.text = "Verifying..."
+
+        auth.signInWithCredential(credential)
+            .addOnCompleteListener(this) { task ->
+                if (task.isSuccessful) {
+                    showHome()
+                } else {
+                    message.text =
+                        "Login failed: ${task.exception?.localizedMessage}"
+                }
+            }
     }
 
     private fun showHome() {
-        frame("आपका मूवी क्विज़ जोन")
-        root.addView(text("अपनी पसंद की कैटेगरी चुनें और सही जवाब देकर Coins कमाएँ।", 16f, Color.LTGRAY))
-        listOf("Bollywood", "Hollywood", "South Indian").forEach { c ->
-            root.addView(button("🎥 $c Quiz", { category = c; questionIndex = 0; score = 0; showQuestion() }))
+        setupLayout("WELCOME TO FILMI DUNIYA")
+
+        val user = TextView(this)
+        user.text = "Mobile login successful!"
+        user.textSize = 20f
+        user.setTextColor(Color.WHITE)
+        layout.addView(user)
+
+        val categories = listOf(
+            "🎬 Bollywood Quiz",
+            "🌎 Hollywood Quiz",
+            "⭐ South Indian Quiz"
+        )
+
+        categories.forEach { category ->
+            val button = Button(this)
+            button.text = category
+            layout.addView(button)
         }
-        root.addView(button("🔥 Daily Challenge", { category = "Bollywood"; questionIndex = 0; score = 0; showQuestion() }))
-        root.addView(button("👛 Coins Wallet", { showWallet() }))
-        root.addView(text("Coins सिर्फ ऐप के अंदर Hints और Quiz Unlock के लिए हैं। इन्हें नकद में नहीं बदला जा सकता।", 13f, Color.LTGRAY))
-    }
 
-    private fun showQuestion() {
-        val qs = questions.filter { it.category == category }
-        if (questionIndex >= qs.size) { showResult(); return }
-        val q = qs[questionIndex]
-        frame("$category • सवाल ${questionIndex + 1}/${qs.size}")
-        root.addView(text(q.question, 20f, Color.WHITE, true))
-        q.options.forEachIndexed { i, option ->
-            root.addView(button(option) {
-                if (i == q.answer) { coins += 10; score += 1; saveCoins(); Toast.makeText(this, "+10 Coins! सही जवाब", Toast.LENGTH_SHORT).show() }
-                else Toast.makeText(this, "गलत जवाब! अगला सवाल", Toast.LENGTH_SHORT).show()
-                questionIndex++
-                showQuestion()
-            })
+        val logout = Button(this)
+        logout.text = "LOGOUT"
+        layout.addView(logout)
+
+        logout.setOnClickListener {
+            auth.signOut()
+            showLogin()
         }
-        root.addView(button("🏠 Home", { showHome() }))
-    }
-
-    private fun showResult() {
-        frame("Quiz पूरा हुआ!")
-        root.addView(text("आपका स्कोर: $score", 24f, Color.rgb(245,185,66), true))
-        root.addView(text("सही जवाब पर 10 Coins मिले।", 16f))
-        root.addView(button("फिर से खेलें", { questionIndex = 0; score = 0; showQuestion() }))
-        root.addView(button("Home", { showHome() }))
-    }
-
-    private fun showWallet() {
-        frame("Coins Wallet")
-        root.addView(text("आपके पास $coins Coins हैं।", 22f, Color.rgb(245,185,66), true))
-        root.addView(text("आगे चलकर Coins से Hints और नए Quiz Packs unlock होंगे। Rewarded Ads का विकल्प बाद में AdMob जोड़कर आएगा।", 15f, Color.LTGRAY))
-        root.addView(button("Home", { showHome() }))
     }
 }
